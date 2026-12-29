@@ -1,0 +1,22 @@
+name: estimate_ai
+description: "ESTIMATE AI — Precision construction & trade cost estimator with BOQ PDF export and verified auto-update checks."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  material_ui: ^1.1.0
+  pdf: ^3.14.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

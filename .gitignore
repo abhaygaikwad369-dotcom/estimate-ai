@@ -1,0 +1,11 @@
+# Flutter & build artifacts
+.dart_tool/
+build/
+.flutter-plugins*
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+releases/
