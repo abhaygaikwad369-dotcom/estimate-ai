@@ -90,7 +90,7 @@ class _EstimateHomeViewState extends State<EstimateHomeView> {
       final bytes = await buildEstimatePdfBytes(
         projectName: _projectCtrl.text.trim().isEmpty ? 'Estimate Project' : _projectCtrl.text.trim(),
         clientName: _clientCtrl.text.trim().isEmpty ? 'Client' : _clientCtrl.text.trim(),
-        currencySymbol: _currency,
+        currencySymbol: _currency == '₹' ? 'INR ' : 'USD ',
         items: _items,
         summary: summary,
         contingencyPercent: _contingency,
