@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'data/services/update_service.dart';
 import 'ui/core/app_diagnostics.dart';
+import 'ui/core/app_state.dart';
 import 'ui/core/estimate_theme.dart';
-import 'ui/features/home/views/estimate_home_view.dart';
+import 'ui/features/home/views/dashboard_shell_view.dart';
 
 void main() {
   runZonedGuarded(
@@ -56,34 +57,49 @@ void main() {
 }
 
 class EstimateAiApp extends StatefulWidget {
-  const EstimateAiApp({super.key});
+  const EstimateAiApp({super.key, this.stateOverride});
+
+  final EstimateAppState? stateOverride;
 
   @override
   State<EstimateAiApp> createState() => _EstimateAiAppState();
 }
 
 class _EstimateAiAppState extends State<EstimateAiApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
+  late final EstimateAppState _state = widget.stateOverride ?? EstimateAppState();
 
-  void _toggleTheme() {
-    setState(() {
-      _themeMode =
-          _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _state.addListener(_onState);
+    if (widget.stateOverride == null) {
+      // Non-blocking load so the dashboard opens immediately offline without waiting on disk/network.
+      _state.initialize();
+    }
+  }
+
+  void _onState() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _state.removeListener(_onState);
+    if (widget.stateOverride == null) {
+      _state.dispose();
+    }
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ESTIMATE AI',
+      title: 'Estimate AI',
       debugShowCheckedModeBanner: false,
       theme: buildEstimateTheme(brightness: Brightness.light),
       darkTheme: buildEstimateTheme(brightness: Brightness.dark),
-      themeMode: _themeMode,
-      home: EstimateHomeView(
-        isDarkMode: _themeMode == ThemeMode.dark,
-        onToggleTheme: _toggleTheme,
-      ),
+      themeMode: _state.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
+      home: DashboardShellView(state: _state),
     );
   }
 }
