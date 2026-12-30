@@ -1,78 +1,80 @@
-# ESTIMATE AI v1.0.2 — Complete Engineering Audit & Release Report
+# ESTIMATE AI `v2.1.0` — Engineering Audit & Release Report
 
-**Release Date:** 2026-12-30  
+**Audit & Release Date:** 2026-12-30  
 **Package ID:** `com.estimateai.app`  
-**Version:** `1.0.2` (`versionCode: 3`)  
+**Version:** `2.1.0` (`versionCode: 5`)  
 **Min SDK / Target SDK:** `24` (Android 7.0) / `36` (Android 16)  
-**Signing Certificate SHA-256:** `0fc5861247ade486fca43b2f7adcd43f87a8acb819b540b465eea0088d8e5200` (RSA 2048, unchanged from `v1.0.0` / `v1.0.1` for in-place updates)
+**Signing Certificate SHA-256:** `0fc5861247ade486fca43b2f7adcd43f87a8acb819b540b465eea0088d8e5200` (RSA 2048, unchanged from `v1.0.1` / `v1.0.2` / `v2.0.0` for seamless in-place updates)  
+**App Commit / CI Run:** `85e4c0f` / GitHub Actions run `52727191800` (`10m31s`, all 7 QA gates passed)  
+**Portal Commits / Live Revision:** `0327ab7` → `1ce5d10` → `9b38e98` / Cloud Run `estimate-ai-portal-00011-nx9` (`100%` traffic)  
+**Developer Credit:** `Created & Developed by Abhay Gaikwad ♥️`
 
 ---
 
-## 1. Deliverables & Public URLs
+## 1. Deliverables & Verified Public URLs
 
 - **Public Download Page:** https://estimate-ai-portal-877129088835.asia-southeast1.run.app/download
-- **Zero-Redirect Same-Origin APK URL:** https://estimate-ai-portal-877129088835.asia-southeast1.run.app/estimate-ai-release.apk
-- **GitHub Release (`v1.0.2`):** https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/tag/v1.0.2
-- **Canonical Signed APK (`estimate-ai-release.apk` / `estimate-ai-v1.0.2-release.apk`):**
-  - Mirror 2 (GitHub CDN): https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/download/v1.0.2/estimate-ai-release.apk
-  - Size: `52,525,505` bytes (`50.1 MB`)
-  - SHA-256: `61629fd9c10c37d9be3f40fc583f33c5eb42d04adf289edd9658a4db358abbf6`
-- **Canonical Signed Play Store AAB (`estimate-ai-release.aab` / `estimate-ai-v1.0.2-release.aab`):**
-  - GitHub Release URL: https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/download/v1.0.2/estimate-ai-release.aab
-  - Size: `52,261,724` bytes (~`49.8 MB`)
-  - SHA-256: `7ae088faf2157b74877a39bfc1d554640a691a3d6a641fb1659d010dd764592a`
-- **Documentation:** `docs/INSTALLATION_GUIDE.md`, `docs/GOOGLE_PLAY_STORE_PACKAGE.md`, `docs/RELEASE_REPORT.md`
+- **Direct Zero-Redirect APK URL:** https://estimate-ai-portal-877129088835.asia-southeast1.run.app/estimate-ai-release.apk
+- **GitHub Release (`v2.1.0`):** https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/tag/v2.1.0
+- **Signed Release APK (`estimate-ai-release.apk` / `estimate-ai-v2.1.0-release.apk`):**
+  - Mirror 2 (GitHub CDN): https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/download/v2.1.0/estimate-ai-release.apk
+  - Size: `56,150,141` bytes (`53.5 MB`)
+  - SHA-256: `308ef8952db687103307b10d4f9e8ac2f061edf09203ca64a8dc131c01f864da`
+- **Signed Play Store AAB (`estimate-ai-release.aab` / `estimate-ai-v2.1.0-release.aab`):**
+  - GitHub Release URL: https://github.com/abhaygaikwad369-dotcom/estimate-ai/releases/download/v2.1.0/estimate-ai-release.aab
+  - Size: `55,400,511` bytes (`52.8 MB`)
+  - SHA-256: `9d6a595e4ed7a7926954556428ff2e8381303a1b5c89f45520b3c8429f7fd55a`
 - **Revoked Release:** `v1.0.0` (Build `1`) remains revoked (`approved: false`, `/api/download/1` returns `HTTP 404`).
 
 ---
 
-## 2. Root Causes Found & Permanently Fixed
+## 2. Root Causes Identified & Permanently Fixed (Full History + New Audit)
 
-| Area | Root Cause | Permanent Fix |
+| Area | Root Cause Found | Permanent Fix |
 | :--- | :--- | :--- |
-| **Download failures / browser blocks** | `/api/download/latest` had no `.apk` extension and returned a double cross-domain `302` redirect (`run.app` → `github.com` → expiring 1-hour `release-assets.githubusercontent.com` SAS URL). Brave/Edge/Firefox/Samsung Internet handle cross-domain redirect downloads inconsistently and paused downloads broke after 1-hour token expiry. | Built `src/lib/apk-stream.ts` + `/estimate-ai-release.apk` rewrite on `estimate-ai-portal`: **0 redirects**, literal `.apk` extension, `application/vnd.android.package-archive`, RFC 5987 `Content-Disposition`, `Accept-Ranges: bytes`, `ETag` = SHA-256, `HEAD` + `206` Range pass-through, HTML error-page & size-mismatch blockers, and **Mirror 2 (GitHub CDN)** retry link. |
-| **Startup crash (`v1.0.0`)** | `aapt2` declared `com.estimateai.app.MainActivity`, while `MainActivity.kt` compiled under `package com.estimateai.estimate_ai`. `dexdump` proved `Lcom/estimateai/app/MainActivity;` was missing from `classes.dex`. | Fixed package/path in `MainActivity.kt`, added explicit ProGuard `-keep` rules, and enforced a mandatory `dexdump` CI gate before publishing any release. |
-| **Adaptive icon crash risk (API 26+)** | `mipmap-anydpi-v26/ic_launcher.xml` self-referenced `@mipmap/ic_launcher` as its own foreground. | Added non-recursive vector `drawable/ic_launcher_foreground.xml`, preserved `mdpi`–`xxxhdpi` PNG fallbacks for API 24–25, and added an automated `aapt2` anti-recursion gate in CI. |
-| **Splash & security gaps** | Blank API 21+ splash, white startup flash, missing `allowBackup="false"`, `backup_rules.xml`, `data_extraction_rules.xml`, `network_security_config.xml`, and v2-only signing. | Configured `#061022` navy/gold splash across light/night themes, disabled cloud backup/device extraction, enforced TLS-only (`cleartextTrafficPermitted="false"`), and enabled v1/v2/v3 APK signing (`v2: true`, `v3: true` verified). |
-| **Fragile connectivity** | Single unretried 12s HTTP request with no `/api/health` diagnostics. | Added exponential-backoff retry (3 attempts on timeouts/5xx, never retrying 4xx), HTTPS-only URL enforcement, and live `/api/health` latency test inside **More & Diagnostics**. |
-| **Missing Part 6 trades** | `steel`, `brickwork`, `plastering`, and `labour` were missing. | Added all 4 construction trades (`30` total trades across Construction, Interior, and Exterior). |
-| **Compact-phone layout overflow** | `AppBar` title row overflowed by 79 px at `392×872` dp when theme toggle and currency selector coexisted. | Fixed with `Flexible` + ellipsis + compact button spacing, verified in `flutter test` at `392×872` logical dp. |
+| **Missing `Content-Length` on live portal (`v2.1.0` audit)** | Next.js 16 standalone App Router (`compress: true`) stripped `Content-Length` on `HEAD` and `206` Range probes, emitting `Transfer-Encoding: chunked`. | Added `compress: false` in `next.config.ts` and raw Node HTTP front wrapper `scripts/apk-server.mjs` sending exact `Content-Length` on `HEAD` (`56150141`) and `206` Range probes (`≤ 31 MiB`). |
+| **Cloud Run `32 MiB` non-chunked `GET` limit (`v2.1.0` audit)** | Sending `Content-Length: 56150141` on HTTP/1.1 `GET 200` caused Google Frontend `HTTP 500: Response size was too large.` | Guarded `apk-server.mjs` at `31 MiB`: `HEAD` and `≤ 31 MiB` `206` responses emit exact `Content-Length`; full `> 31 MiB` `GET 200` bodies stream chunked with `X-Expected-Content-Length: 56150141` and destroy the socket on upstream error (never emitting a fake EOF chunk). |
+| **Concurrent download counter race (`v2.1.0` audit)** | `store.ts` wrote to a single shared `${filePath}.tmp` file on every download, risking `ENOENT` failures under concurrent requests. | Serialized writes via a promise queue with unique per-write temp filenames and made `recordAnonymousDownload()` non-fatal in `apk-stream.ts` and `apk-server.mjs`. |
+| **`416` error `Content-Type` (`v2.1.0` audit)** | Empty `null`-body `416` responses defaulted to `content-type: text/html` at Google Frontend. | Explicitly returned `Content-Type: text/plain; charset=utf-8`, `Content-Length: 0`, and `Content-Range: bytes */56150141`. |
+| **Documentation drift (`v2.1.0` audit)** | `docs/INSTALLATION_GUIDE.md`, `docs/GOOGLE_PLAY_STORE_PACKAGE.md`, and `docs/RELEASE_REPORT.md` still referenced `v1.0.2` (Build `3`). | Updated all three guides to `v2.1.0` (Build `5`) with verified checksums and portal revision `00011-nx9`. |
+| **Cross-domain redirect failures (`v1.0.1`)** | `/api/download/latest` lacked `.apk` extension and issued double `302` redirects to expiring GitHub SAS URLs. | Same-origin `/estimate-ai-release.apk` (and `/api/download/latest`) proxy streams directly with **0 redirects**, RFC 5987 headers, HTML/size integrity guards, and Mirror 2 GitHub CDN fallback. |
+| **Startup crash (`v1.0.0`)** | `MainActivity.kt` compiled under `com.estimateai.estimate_ai` instead of `com.estimateai.app`. | Moved to `com/estimateai/app/MainActivity.kt`, added ProGuard `-keep` rules, and enforced `dexdump` CI gate. |
+| **Adaptive icon recursion (`v1.0.0`)** | `mipmap-anydpi-v26/ic_launcher.xml` self-referenced `@mipmap/ic_launcher`. | Fixed with non-recursive `drawable/ic_launcher_foreground.xml` + `aapt2` anti-recursion CI gate. |
+| **Compact-screen overflow (`v2.1.0`)** | 16-category breakdown row overflowed by 25 px at `392×872` dp with large/Ahem glyphs; tab switches retained scroll offset. | Wrapped label in `Expanded` + ellipsis and added per-tab `ValueKey`s in `interior_studio_view.dart`. |
 
 ---
 
-## 3. Verification Results (Actually Executed)
+## 3. Executed Verification Results
 
-### A. Static Analysis & Unit/Widget Tests
-- `estimate-ai-app` (`flutter analyze`): **`No issues found!`**
-- `estimate-ai-app` (`flutter test`): **`11/11` passed** (cost math, 30-trade filtering, JSON snapshot round-trip, room prep quantities, WhatsApp/Email share text, `%PDF` generation, HTTPS/cert mismatch enforcement, diagnostics ring buffer, `392×872` mobile 4-tab UI flow, `MockClient` HTTP 503 retry + `/api/health`).
-- `estimate-ai-portal` (`vitest run`): **`13/13` passed** (including `apk-stream.test.ts`: `206` Range, `HEAD`, HTML error blocking, size mismatch blocking).
-- `estimate-ai-portal` (`tsc --noEmit` & `next build`): **exit `0`**.
-
-### B. CI Pipeline & Local Forensic Artifact Checks (`v1.0.2`, Run `52703379614`)
-- Debug APK (`flutter build apk --debug`): **built & verified non-empty**.
-- `aapt2 dump badging`: `com.estimateai.app`, `versionCode='3'`, `versionName='1.0.2'`, `minSdkVersion:'24'`, `targetSdkVersion:'36'`, `launchable-activity: name='com.estimateai.app.MainActivity'`, only `android.permission.INTERNET` (+ AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
-- Adaptive icon anti-recursion check: **PASSED** (launcher resource ID not referenced inside `adaptive-icon` XML).
-- `dexdump -f classes.dex`: **`Lcom/estimateai/app/MainActivity;`** (`PUBLIC FINAL`, extends `FlutterActivity`) **FOUND**.
+### A. Static Analysis, Tests & Android Forensic Checks
+- `flutter analyze`: **`No issues found!`**
+- `flutter test`: **`12/12` passed** (including all 8 themes, backward-compatible `AppSettings` JSON, 22 rooms, 16 styles, 48 interior materials, unit conversions, 16-bucket 4-tier cost math, 11 `%PDF` report types, retry/backoff HTTPS checks, diagnostics, and `392×872` dp widget test).
+- `git tag v2.1.0` CI (`52727191800`): **all 7 gates passed** (debug APK, signed release APK, signed Play Store AAB, manifest, icon, DEX, align, signature).
+- `apksigner verify`: **v2 = true, v3 = true**, RSA 2048 cert `0fc5861247ade486fca43b2f7adcd43f87a8acb819b540b465eea0088d8e5200`.
 - `zipalign -c -P 16 4`: **`ZIPALIGN_16KB_OK`**.
-- `apksigner verify --verbose --print-certs`: **`Verifies`**, `v2: true`, `v3: true`, `v1: false` (expected for `minSdk 24`), cert SHA-256 matches `v1.0.0`/`v1.0.1`.
-- `jarsigner -verify` on AAB: **`jar verified.`** (upload key self-signed warning expected before Play App Signing).
-- Native ABIs bundled: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
+- `aapt2 dump badging`: `com.estimateai.app`, `versionCode='5'`, `versionName='2.1.0'`, `minSdkVersion='24'`, `targetSdkVersion='36'`, only `android.permission.INTERNET` (+ AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
+- `dexdump`: `Lcom/estimateai/app/MainActivity;` confirmed in `classes.dex`.
+- `jarsigner -verify` on AAB: `jar verified.`.
 
-### C. Live Download & Multi-Browser Verification (`estimate-ai-portal-00007-dw6`)
-- `HEAD /estimate-ai-release.apk`: `HTTP/2 200`, `0` redirects, `application/vnd.android.package-archive`, `attachment; filename="estimate-ai-v1.0.2-release.apk"`, `accept-ranges: bytes`, `etag` & `x-content-sha256` matching.
-- `Range: bytes=0-65535`: `HTTP/2 206`, `content-range: bytes 0-65535/52525505`.
-- `Range: bytes=52525000-`: `HTTP/2 206`, `content-range: bytes 52525000-52525504/52525505`.
-- `Range: bytes=999999999-`: `HTTP 416`.
-- Full `52,525,505`-byte zero-redirect `GET /estimate-ai-release.apk`: **`HTTP/2 200`**, `redirects=0`, `5.68s`, downloaded file SHA-256 **`61629fd9c10c37d9be3f40fc583f33c5eb42d04adf289edd9658a4db358abbf6`** (**exact match**).
-- Simulated mobile User-Agents (`Chrome`, `Brave`, `Edge`, `Firefox`, `Samsung Internet`) on `/estimate-ai-release.apk` (`Range: 0-4095`): all 5 returned **`206|redirects=0|bytes=4096|application/vnd.android.package-archive`**.
-- Revoked `v1.0.0` (`/api/download/1`): **`HTTP 404`**.
-- `/api/update-check`: `v1.0.0`/`v1.0.1` + matching cert → `updateAvailable: true, safeToInstall: true` with primary + mirror HTTPS URLs; `v1.0.2` → `updateAvailable: false`; mismatched cert → `safeToInstall: false, downloadUrl: null, mirrorDownloadUrl: null`.
+### B. Live Portal & Multi-Browser Verification (`estimate-ai-portal-00011-nx9`)
+- Portal `vitest run`: **`13/13` passed**, `tsc --noEmit` & `next build` OK.
+- `HEAD /estimate-ai-release.apk` (HTTP/2 & HTTP/1.1): `200`, `content-type: application/vnd.android.package-archive`, `accept-ranges: bytes`, `content-length: 56150141`, `x-expected-content-length: 56150141`, `cache-control: public, max-age=300, must-revalidate, no-transform`.
+- `GET` with `Range: bytes=0-65535`: `HTTP/2 206`, `content-length: 65536`, `content-range: bytes 0-65535/56150141`, magic bytes `504b0304` (`PK\x03\x04`).
+- `GET` with `Range: bytes=999999999-`: `HTTP/2 416`, `content-type: text/plain; charset=utf-8`, `content-length: 0`, `content-range: bytes */56150141`.
+- Full zero-redirect `GET /estimate-ai-release.apk`: **`HTTP=200 REDIRECTS=0 BYTES=56150141 TIME=5.93s`**, SHA-256 `308ef8952db687103307b10d4f9e8ac2f061edf09203ca64a8dc131c01f864da`.
+- `/api/download/latest`: `HTTP/2 200`, `content-length: 56150141`.
+- `/api/download/1`: `HTTP=404` (`v1.0.0` stays revoked).
+- `/download`, `/privacy`, `/terms`, `/api/health`: all `HTTP=200`.
+- `/api/update-check`: build `4` + matching cert → `updateAvailable: true, safeToInstall: true, certificateMatch: true`; mismatching cert → `safeToInstall: false, downloadUrl: null`.
+- Browser User-Agent `HEAD` checks (`Chrome`, `Brave`, `Edge`, `Firefox`, `Samsung Internet`): all 5 returned identical `HTTP/2 200`, `application/vnd.android.package-archive`, `nosniff`, `content-length: 56150141`.
 
 ---
 
-## 4. Honest Remaining Limitations
+## 4. Security Summary & Remaining Honest Limitations
 
-1. **Physical Android phone / emulator runtime test not executed here:** This remote Linux VM lacks a physical device or KVM emulator. Real-browser JS download prompts (Brave Shields UI, Edge SmartScreen UI, Android Package Installer) should be smoke-tested on an actual phone.
-2. **No cloud auth/database/AI vision backend inside `estimate-ai-app`:** Saved projects persist in session memory (exportable as JSON via clipboard); PDF reports are verified in-memory (direct Downloads save / native share sheet requires adding `path_provider`/`share_plus` plugins and device testing). Adding Firebase Auth/Firestore, push notifications, or live Vision AI requires backend credentials (`google-services.json`, API keys, billing) and updating Play Store Data Safety declarations.
-3. **Google Play Store artwork & review pending:** Store listing text, Data Safety, permissions justification, and 12-tester closed-test plan are ready in `docs/GOOGLE_PLAY_STORE_PACKAGE.md`. You still need to upload the `512×512` icon, `1024×500` feature graphic, and phone screenshots, complete the 12-tester × 14-day closed test (personal accounts), and submit for Google review.
-4. **Keystore backup & portal persistence:** Keep an encrypted off-VM backup of `releases/signing/estimate-upload-keystore.jks` and its password. Note that `estimate-ai-portal` runs on Cloud Run Starter Tier (ephemeral disk), so `data/releases.json` is baked into the deployed image and anonymous download counts reset on cold container replacement.
+- **Security:** `allowBackup="false"`, `backup_rules.xml`, `data_extraction_rules.xml`, `cleartextTrafficPermitted="false"`, `usesCleartextTraffic="false"`, zero hardcoded API keys, v2+v3 signing, HTTPS-only update checks with cert matching, and `X-Content-Type-Options: nosniff` + `X-Frame-Options: DENY` on the portal.
+- **Physical Android Device / Emulator:** No physical phone or KVM emulator exists inside this Linux VM; final on-device install/launch/restart testing across OEM Android builds remains required on real hardware.
+- **Real Browser GUI Downloads:** Tested via automated `curl` User-Agent header probes (`Chrome`, `Brave`, `Edge`, `Firefox`, `Samsung Internet`) and `HEAD`/`206`/`416`/full-body verification; interactive browser UI download warnings vary by device security settings.
+- **Cloud Auth, Vision AI & OS Print/Share Plugins:** Firebase cloud login, server-side photorealistic room Image-Gen/Vision API, camera/gallery picker, and native OS file-saver/print dialogs are not bundled in this offline-first APK (clearly disclosed in-app).
+- **Unused Legacy File:** `lib/ui/features/home/views/estimate_home_view.dart` remains unused in source (tree-shaken by R8 in release builds).
+- **Google Play Store:** Signed `v2.1.0` AAB is ready for upload; approval requires Play Console submission, store graphics, and Google review.
