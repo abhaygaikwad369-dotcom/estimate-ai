@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:ui' show Size;
 import 'package:estimate_ai/data/services/pdf_generator.dart';
+import 'package:estimate_ai/data/services/update_service.dart';
 import 'package:estimate_ai/domain/models/estimate_models.dart';
 import 'package:estimate_ai/main.dart';
 import 'package:estimate_ai/ui/core/app_diagnostics.dart';
 import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   test('computeEstimateSummary calculates wastage, contingency, and GST accurately', () {
@@ -225,7 +228,7 @@ void main() {
     // Switch to More tab & verify version + diagnostics
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('v1.0.1 (Build 2)'), findsOneWidget);
+    expect(find.textContaining('v1.0.2 (Build 3)'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Startup & Runtime Diagnostics'),
       250,
@@ -238,5 +241,58 @@ void main() {
     await tester.tap(find.byTooltip('Switch to light mode'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
+  });
+
+  test('TradeCategory includes all 30 Construction, Interior, and Exterior items including steel, brickwork, plastering, and labour', () {
+    expect(TradeCategory.values.length, 30);
+    expect(TradeCategory.values, contains(TradeCategory.steel));
+    expect(TradeCategory.values, contains(TradeCategory.brickwork));
+    expect(TradeCategory.values, contains(TradeCategory.plastering));
+    expect(TradeCategory.values, contains(TradeCategory.labour));
+  });
+
+  test('UpdateService retries transient HTTP 503 and checks /api/health over HTTPS', () async {
+    var attempts = 0;
+    final mock = MockClient((req) async {
+      attempts++;
+      if (req.url.path == '/api/health') {
+        return http.Response(
+          jsonEncode({'status': 'ok', 'hasVerifiedRelease': true}),
+          200,
+        );
+      }
+      if (attempts == 1) {
+        return http.Response('temporary overload', 503);
+      }
+      return http.Response(
+        jsonEncode({
+          'updateAvailable': true,
+          'safeToInstall': true,
+          'certificateMatch': true,
+          'latestVersionName': '1.0.3',
+          'latestVersionCode': 4,
+          'downloadUrl': 'https://portal.example.com/estimate-ai-release.apk',
+          'mirrorDownloadUrl': 'https://github.com/example/app.apk',
+        }),
+        200,
+      );
+    });
+    final svc = UpdateService(
+      client: mock,
+      baseRetryDelay: const Duration(milliseconds: 5),
+    );
+    final res = await svc.checkForUpdates(portalBaseUrl: 'https://portal.example.com');
+    expect(attempts, 2);
+    expect(res.updateAvailable, isTrue);
+    expect(res.mirrorDownloadUrl, 'https://github.com/example/app.apk');
+
+    final health = await svc.checkBackendHealth(portalBaseUrl: 'https://portal.example.com');
+    expect(health.healthy, isTrue);
+    expect(health.hasVerifiedRelease, isTrue);
+
+    expect(
+      () => svc.checkForUpdates(portalBaseUrl: 'http://insecure.example.com'),
+      throwsArgumentError,
+    );
   });
 }

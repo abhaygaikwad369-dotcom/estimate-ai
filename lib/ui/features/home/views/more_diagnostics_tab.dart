@@ -26,6 +26,44 @@ class _MoreDiagnosticsTabState extends State<MoreDiagnosticsTab> {
   UpdateCheckResult? _updateResult;
   String? _updateError;
 
+  bool _checkingHealth = false;
+  BackendHealthResult? _healthResult;
+  String? _healthError;
+
+  Future<void> _checkHealth() async {
+    setState(() {
+      _checkingHealth = true;
+      _healthError = null;
+    });
+    try {
+      final res = await widget.updateService.checkBackendHealth();
+      AppDiagnostics.instance.record(
+        source: 'health',
+        message: res.message,
+      );
+      if (mounted) {
+        setState(() => _healthResult = res);
+      }
+    } catch (e, stack) {
+      AppDiagnostics.instance.record(
+        source: 'health',
+        level: AppLogSeverity.warning,
+        message: 'Backend health check failed: $e',
+        stackTrace: stack,
+      );
+      if (mounted) {
+        setState(
+          () => _healthError =
+              'Offline or unreachable ($e). Calculators, BOQ, and PDF reports still work offline.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _checkingHealth = false);
+      }
+    }
+  }
+
   Future<void> _checkUpdates() async {
     setState(() {
       _checkingUpdate = true;
@@ -102,13 +140,45 @@ class _MoreDiagnosticsTabState extends State<MoreDiagnosticsTab> {
                   style: TextStyle(fontSize: 11, fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _checkingUpdate ? null : _checkUpdates,
-                  icon: const Icon(Icons.verified_user_outlined),
-                  label: Text(
-                    _checkingUpdate ? 'Checking...' : 'Check for Verified Updates',
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _checkingUpdate ? null : _checkUpdates,
+                      icon: const Icon(Icons.verified_user_outlined),
+                      label: Text(
+                        _checkingUpdate ? 'Checking...' : 'Check for Verified Updates',
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _checkingHealth ? null : _checkHealth,
+                      icon: const Icon(Icons.network_check_outlined),
+                      label: Text(
+                        _checkingHealth ? 'Testing...' : 'Test Backend Health',
+                      ),
+                    ),
+                  ],
                 ),
+                if (_healthResult != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _healthResult!.message,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _healthResult!.healthy
+                          ? EstimateColors.emerald
+                          : EstimateColors.amber,
+                    ),
+                  ),
+                ],
+                if (_healthError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _healthError!,
+                    style: const TextStyle(color: EstimateColors.amber, fontSize: 12),
+                  ),
+                ],
                 if (_updateError != null) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -142,13 +212,28 @@ class _MoreDiagnosticsTabState extends State<MoreDiagnosticsTab> {
                       _updateResult!.safeToInstall &&
                       _updateResult!.hasHttpsDownloadUrl) ...[
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => _copyText(
-                        _updateResult!.downloadUrl!,
-                        'Verified HTTPS download link',
-                      ),
-                      icon: const Icon(Icons.link),
-                      label: const Text('Copy Verified APK Download Link'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _copyText(
+                            _updateResult!.downloadUrl!,
+                            'Primary APK download link',
+                          ),
+                          icon: const Icon(Icons.link),
+                          label: const Text('Copy Primary APK Link'),
+                        ),
+                        if (_updateResult!.mirrorDownloadUrl != null)
+                          OutlinedButton.icon(
+                            onPressed: () => _copyText(
+                              _updateResult!.mirrorDownloadUrl!,
+                              'Mirror 2 GitHub CDN link',
+                            ),
+                            icon: const Icon(Icons.cloud_download_outlined),
+                            label: const Text('Copy Mirror 2 Link'),
+                          ),
+                      ],
                     ),
                   ],
                 ],

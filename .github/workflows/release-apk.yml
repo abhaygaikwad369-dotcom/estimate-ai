@@ -1,4 +1,4 @@
-name: Build & Publish Signed ESTIMATE AI APK & AAB
+name: Build, Verify & Publish ESTIMATE AI APK & AAB
 
 on:
   workflow_dispatch:
@@ -44,23 +44,29 @@ jobs:
           keyAlias=$KEY_ALIAS
           storeFile=$RUNNER_TEMP/estimate-upload.jks
           EOF
-      - name: Build Signed Release APK & Play Store AAB
+      - name: Build Debug APK, Signed Release APK & Play Store AAB
         run: |
+          flutter build apk --debug
           flutter build apk --release
           flutter build appbundle --release
-      - name: Verify Manifest, DEX MainActivity, 16KB Align & Signature
+      - name: Automated QA Gates (Manifest, Icon, DEX, Align, Signature)
         id: meta
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
+          DBG_APK="build/app/outputs/flutter-apk/app-debug.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
           RAW_VERSION="$(grep '^version:' pubspec.yaml | awk '{print $2}')"
           VERSION="${RAW_VERSION%%+*}"
           VERSION_CODE="${RAW_VERSION##*+}"
           OUT_APK="estimate-ai-v${VERSION}-release.apk"
           OUT_AAB="estimate-ai-v${VERSION}-release.aab"
+          CANON_APK="estimate-ai-release.apk"
+          CANON_AAB="estimate-ai-release.aab"
           cp "$APK" "$OUT_APK"
           cp "$AAB" "$OUT_AAB"
+          cp "$APK" "$CANON_APK"
+          cp "$AAB" "$CANON_AAB"
 
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
           AAPT2="$BUILD_TOOLS/aapt2"
@@ -68,7 +74,10 @@ jobs:
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           APKSIGNER="$BUILD_TOOLS/apksigner"
 
-          echo "=== aapt2 badging gate ==="
+          echo "=== 1. Debug APK existence check ==="
+          test -s "$DBG_APK"
+
+          echo "=== 2. aapt2 badging gate ==="
           "$AAPT2" dump badging "$OUT_APK" > badging.txt
           cat badging.txt
           grep -F "package: name='com.estimateai.app'" badging.txt
@@ -78,7 +87,22 @@ jobs:
           grep -F "targetSdkVersion:'36'" badging.txt
           grep -F "launchable-activity: name='com.estimateai.app.MainActivity'" badging.txt
 
-          echo "=== DEX MainActivity existence gate ==="
+          echo "=== 3. Adaptive icon anti-recursion gate ==="
+          ICON_ID="$("$AAPT2" dump resources "$OUT_APK" | awk '/resource 0x.* mipmap\/ic_launcher$/ {print $2; exit}')"
+          echo "Launcher resource ID: $ICON_ID"
+          for f in $(unzip -Z1 "$OUT_APK" | grep '^res/.*\.xml$'); do
+            TREE="$("$AAPT2" dump xmltree "$OUT_APK" --file "$f" 2>/dev/null || true)"
+            if echo "$TREE" | grep -q "E: adaptive-icon"; then
+              echo "Checking adaptive icon XML: $f"
+              echo "$TREE"
+              if [ -n "$ICON_ID" ] && echo "$TREE" | grep -q "$ICON_ID"; then
+                echo "FATAL: Recursive adaptive-icon reference to $ICON_ID detected in $f!" >&2
+                exit 1
+              fi
+            fi
+          done
+
+          echo "=== 4. DEX MainActivity existence gate ==="
           rm -rf "$RUNNER_TEMP/dex_check"
           mkdir -p "$RUNNER_TEMP/dex_check"
           unzip -q -o "$OUT_APK" 'classes*.dex' -d "$RUNNER_TEMP/dex_check"
@@ -94,17 +118,23 @@ jobs:
             exit 1
           fi
 
-          echo "=== 16 KB page alignment gate ==="
+          echo "=== 5. 16 KB page alignment gate ==="
           "$ZIPALIGN" -c -P 16 4 "$OUT_APK"
 
-          echo "=== apksigner verification gate ==="
+          echo "=== 6. apksigner v2 & v3 verification gate ==="
           "$APKSIGNER" verify --verbose --print-certs "$OUT_APK" | tee signing-report.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signing-report.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" signing-report.txt
 
-          sha256sum "$OUT_APK" "$OUT_AAB" | tee SHA256SUMS.txt
+          echo "=== 7. AAB signature check ==="
+          jarsigner -verify "$OUT_AAB" | head -n 5 | grep -q "jar verified."
+
+          sha256sum "$OUT_APK" "$OUT_AAB" "$CANON_APK" "$CANON_AAB" | tee SHA256SUMS.txt
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "apk=$OUT_APK" >> "$GITHUB_OUTPUT"
           echo "aab=$OUT_AAB" >> "$GITHUB_OUTPUT"
+          echo "canon_apk=$CANON_APK" >> "$GITHUB_OUTPUT"
+          echo "canon_aab=$CANON_AAB" >> "$GITHUB_OUTPUT"
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -112,9 +142,12 @@ jobs:
           path: |
             ${{ steps.meta.outputs.apk }}
             ${{ steps.meta.outputs.aab }}
+            ${{ steps.meta.outputs.canon_apk }}
+            ${{ steps.meta.outputs.canon_aab }}
             SHA256SUMS.txt
             signing-report.txt
-      - name: Publish Permanent GitHub Release (public HTTPS APK URL)
+            badging.txt
+      - name: Publish Permanent GitHub Release (public HTTPS APK & AAB URLs)
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
@@ -124,4 +157,6 @@ jobs:
           files: |
             ${{ steps.meta.outputs.apk }}
             ${{ steps.meta.outputs.aab }}
+            ${{ steps.meta.outputs.canon_apk }}
+            ${{ steps.meta.outputs.canon_aab }}
             SHA256SUMS.txt

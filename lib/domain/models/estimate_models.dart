@@ -14,6 +14,10 @@ enum TradeCategory {
   commercial('Commercial Building', 'sq ft', 2450, EstimateModule.construction),
   industrial('Industrial Shed / Warehouse', 'sq ft', 1450, EstimateModule.construction),
   civil('Civil & Concrete', 'cu ft', 260, EstimateModule.construction),
+  steel('Steel / TMT Reinforcement', 'kg', 76, EstimateModule.construction),
+  brickwork('Brickwork / Masonry', 'cu ft', 185, EstimateModule.construction),
+  plastering('Wall Plastering', 'sq ft', 48, EstimateModule.construction),
+  labour('Labour Contracting', 'sq ft', 320, EstimateModule.construction),
   electrical('Electrical Contracting', 'point', 1150, EstimateModule.construction),
   plumbing('Plumbing & Sanitary', 'point', 1650, EstimateModule.construction),
   roofing('Roofing & Slab', 'sq ft', 320, EstimateModule.construction),
@@ -332,6 +336,7 @@ class UpdateCheckResult {
     this.latestVersionCode,
     this.sha256,
     this.downloadUrl,
+    this.mirrorDownloadUrl,
     this.message,
   });
 
@@ -342,6 +347,7 @@ class UpdateCheckResult {
   final int? latestVersionCode;
   final String? sha256;
   final String? downloadUrl;
+  final String? mirrorDownloadUrl;
   final String? message;
 
   bool get hasHttpsDownloadUrl =>
@@ -351,6 +357,9 @@ class UpdateCheckResult {
     final rawUrl = json['downloadUrl'] as String?;
     final httpsUrl =
         rawUrl != null && rawUrl.startsWith('https://') ? rawUrl : null;
+    final rawMirror = json['mirrorDownloadUrl'] as String?;
+    final httpsMirror =
+        rawMirror != null && rawMirror.startsWith('https://') ? rawMirror : null;
     final rawSafe = (json['safeToInstall'] as bool?) ?? false;
     return UpdateCheckResult(
       updateAvailable: (json['updateAvailable'] as bool?) ?? false,
@@ -360,6 +369,7 @@ class UpdateCheckResult {
       latestVersionCode: (json['latestVersionCode'] as num?)?.toInt(),
       sha256: json['sha256'] as String?,
       downloadUrl: httpsUrl,
+      mirrorDownloadUrl: httpsMirror,
       message: json['message'] as String?,
     );
   }
