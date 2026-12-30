@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../data/services/pdf_generator.dart';
 import '../../../domain/models/estimate_models.dart';
+import '../../../domain/models/interior_studio_models.dart';
 import '../../core/app_diagnostics.dart';
 import '../../core/app_state.dart';
 import '../../core/estimate_theme.dart';
@@ -28,21 +29,43 @@ class _ReportsViewState extends State<ReportsView> {
       _isError = false;
     });
     try {
-      final bytes = await buildEstimatePdfBytes(
-        projectName: widget.state.activeProjectName,
-        clientName: widget.state.activeClientName,
-        currencySymbol: widget.state.settings.currency,
-        items: widget.state.boqItems,
-        summary: widget.state.activeBoqSummary,
-        contingencyPercent: widget.state.settings.defaultContingencyPercent,
-        gstPercent: widget.state.settings.defaultGstPercent,
-        reportType: _selectedType,
-        includeDeveloperCredit: widget.state.settings.includeDeveloperCreditInPdf,
-        materials: widget.state.materials,
-        labourRecords: widget.state.labourRecords,
-        notes: widget.state.notes,
-        project: widget.state.projects.isNotEmpty ? widget.state.projects.first : null,
-      );
+      final bytes = _selectedType == EstimateReportType.interiorDesignConcept
+          ? await buildInteriorConceptPdfBytes(
+              concept: widget.state.interiorConcepts.isNotEmpty
+                  ? widget.state.interiorConcepts.first
+                  : InteriorConceptRecord(
+                      id: 'IC-DEFAULT',
+                      name: 'Living Room Concept',
+                      category: InteriorCategory.livingRoom,
+                      style: InteriorStyle.modernIndian,
+                      length: 16,
+                      width: 12,
+                      height: 10,
+                      unit: LengthUnit.ft,
+                      tier: InteriorBudgetTier.standard,
+                      createdAtIso: DateTime.now().toIso8601String().split('T').first,
+                    ),
+              projectName: widget.state.activeProjectName,
+              clientName: widget.state.activeClientName,
+              currencySymbol: widget.state.settings.currency,
+              materials: widget.state.interiorMaterials,
+              includeDeveloperCredit: widget.state.settings.includeDeveloperCreditInPdf,
+            )
+          : await buildEstimatePdfBytes(
+              projectName: widget.state.activeProjectName,
+              clientName: widget.state.activeClientName,
+              currencySymbol: widget.state.settings.currency,
+              items: widget.state.boqItems,
+              summary: widget.state.activeBoqSummary,
+              contingencyPercent: widget.state.settings.defaultContingencyPercent,
+              gstPercent: widget.state.settings.defaultGstPercent,
+              reportType: _selectedType,
+              includeDeveloperCredit: widget.state.settings.includeDeveloperCreditInPdf,
+              materials: widget.state.materials,
+              labourRecords: widget.state.labourRecords,
+              notes: widget.state.notes,
+              project: widget.state.projects.isNotEmpty ? widget.state.projects.first : null,
+            );
       final valid = bytes.length >= 4 &&
           bytes[0] == 0x25 &&
           bytes[1] == 0x50 &&
@@ -88,7 +111,7 @@ class _ReportsViewState extends State<ReportsView> {
               children: [
                 const Text('Reports & Documents Center', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
-                const Text('All 10 structured Estimate AI PDF reports with unique report numbering and optional developer credit footer.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const Text('All 11 structured Estimate AI PDF reports (incl. Interior Design Concept PDF) with optional developer credit footer.', style: TextStyle(fontSize: 12, color: Colors.grey)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<EstimateReportType>(
                   initialValue: _selectedType,

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../domain/models/estimate_models.dart';
+import '../../domain/models/interior_studio_models.dart';
 import '../../domain/models/material_catalog.dart';
 import '../../domain/models/project_models.dart';
 
@@ -12,6 +13,7 @@ enum EstimateReportType {
   materialList('Material List'),
   labourReport('Labour Report'),
   interiorEstimate('Interior Estimate'),
+  interiorDesignConcept('Interior Design Concept PDF'),
   exteriorEstimate('Exterior Estimate'),
   progressReport('Project Progress Report'),
   expenditureReport('Project Expenditure Report'),
@@ -353,4 +355,249 @@ pw.Widget _row(String label, String value) {
       ],
     ),
   );
+}
+
+Future<Uint8List> buildInteriorConceptPdfBytes({
+  required InteriorConceptRecord concept,
+  required String projectName,
+  required String clientName,
+  required String currencySymbol,
+  required List<InteriorMaterialItem> materials,
+  bool includeDeveloperCredit = true,
+  double wastagePercent = 7,
+  double taxPercent = 18,
+}) async {
+  final doc = pw.Document();
+  final navy = PdfColor.fromHex('#0B1B3A');
+  final gold = PdfColor.fromHex('#D4AF37');
+  final dateStr = DateTime.now().toIso8601String().split('T').first;
+  final rptNo = 'EAI-INT-${dateStr.replaceAll('-', '')}';
+  final isUsd = currencySymbol == '\$';
+  final safeCur = isUsd ? 'USD ' : 'INR ';
+  final fx = isUsd ? (1.0 / 84.0) : 1.0;
+
+  final dims = concept.dimensions;
+  final activeBreakdown = computeInteriorCostBreakdown(
+    category: concept.category,
+    areaSqFt: dims.floorAreaSqFt,
+    tier: concept.tier,
+    customBaseRatePerSqFt:
+        concept.customRateOverride > 0 ? concept.customRateOverride : null,
+    wastagePercent: wastagePercent,
+    taxPercent: taxPercent,
+  );
+  final allTiers = InteriorBudgetTier.values
+      .map(
+        (t) => computeInteriorCostBreakdown(
+          category: concept.category,
+          areaSqFt: dims.floorAreaSqFt,
+          tier: t,
+          customBaseRatePerSqFt:
+              concept.customRateOverride > 0 ? concept.customRateOverride : null,
+          wastagePercent: wastagePercent,
+          taxPercent: taxPercent,
+        ),
+      )
+      .toList();
+
+  final paletteHexStrings = concept.style.paletteHex
+      .map((argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}')
+      .toList();
+
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(28),
+      footer: (ctx) => pw.Container(
+        padding: const pw.EdgeInsets.only(top: 6),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300)),
+        ),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              includeDeveloperCredit
+                  ? 'ESTIMATE AI Interior Studio | $estimateDeveloperCreditAscii'
+                  : 'ESTIMATE AI Interior Studio | Design Concept Report',
+              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+            ),
+            pw.Text(
+              'Page ${ctx.pageNumber} / ${ctx.pagesCount}',
+              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+            ),
+          ],
+        ),
+      ),
+      build: (ctx) => [
+        pw.Container(
+          padding: const pw.EdgeInsets.all(16),
+          decoration: pw.BoxDecoration(
+            color: navy,
+            borderRadius: pw.BorderRadius.circular(10),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'ESTIMATE AI',
+                    style: pw.TextStyle(color: gold, fontSize: 20, fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    'Interior Design Concept & Cost Report',
+                    style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
+                  ),
+                ],
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(rptNo, style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9)),
+                  pw.Text('Date: $dateStr', style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 8.5)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(height: 12),
+        pw.Text(
+          'Concept: ${concept.name} | Room: ${concept.category.label} | Style: ${concept.style.label} | Tier: ${concept.tier.label}',
+          style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.SizedBox(height: 3),
+        pw.Text(
+          'Project: $projectName | Client: $clientName',
+          style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey800),
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text('Style Palette & Finish Direction', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: navy)),
+        pw.SizedBox(height: 5),
+        pw.Row(
+          children: [
+            for (final hex in paletteHexStrings)
+              pw.Expanded(
+                child: pw.Container(
+                  margin: const pw.EdgeInsets.only(right: 6),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Container(
+                        height: 24,
+                        decoration: pw.BoxDecoration(
+                          color: PdfColor.fromHex(hex),
+                          borderRadius: pw.BorderRadius.circular(4),
+                          border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(hex, style: const pw.TextStyle(fontSize: 8)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        pw.SizedBox(height: 6),
+        pw.Text(
+          'Description: ${concept.style.description}\n'
+          'Flooring: ${concept.flooringChoice} | Walls: ${concept.wallChoice} | Ceiling: ${concept.ceilingChoice}\n'
+          'Lighting: ${concept.lightingMode} | Furniture: ${concept.furnitureNote.isEmpty ? concept.style.furniture : concept.furnitureNote}',
+          style: const pw.TextStyle(fontSize: 8.5, height: 1.4),
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text('Room Dimensions & Calculated Quantities', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: navy)),
+        pw.SizedBox(height: 4),
+        pw.TableHelper.fromTextArray(
+          headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8.5),
+          headerDecoration: pw.BoxDecoration(color: navy),
+          cellStyle: const pw.TextStyle(fontSize: 8.2),
+          headers: const ['Metric', 'Imperial (ft / sq ft)', 'Metric (m / sq m)'],
+          data: [
+            ['Room L x W x H', '${dims.lengthFt.toStringAsFixed(1)} x ${dims.widthFt.toStringAsFixed(1)} x ${dims.heightFt.toStringAsFixed(1)} ft', '${(dims.lengthFt * 0.3048).toStringAsFixed(2)} x ${(dims.widthFt * 0.3048).toStringAsFixed(2)} x ${(dims.heightFt * 0.3048).toStringAsFixed(2)} m'],
+            ['Floor / Ceiling Area', '${dims.floorAreaSqFt.toStringAsFixed(1)} sq ft', '${dims.floorAreaSqM.toStringAsFixed(2)} sq m'],
+            ['Net Wall Area (minus openings)', '${dims.netWallAreaSqFt.toStringAsFixed(1)} sq ft', '${(dims.netWallAreaSqFt * 0.09290304).toStringAsFixed(2)} sq m'],
+            ['Paintable Area (incl. ceiling)', '${dims.paintableAreaSqFt.toStringAsFixed(1)} sq ft', '${dims.paintableAreaSqM.toStringAsFixed(2)} sq m'],
+            ['Flooring Qty (+10% waste)', '${dims.flooringQtySqFt.toStringAsFixed(1)} sq ft (~${dims.tileBoxes16SqFt} boxes)', '${dims.flooringQtySqM.toStringAsFixed(2)} sq m'],
+            ['Skirting Length', '${dims.skirtingLengthFt.toStringAsFixed(1)} rft', '${(dims.skirtingLengthFt * 0.3048).toStringAsFixed(2)} m'],
+          ],
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text('16-Category Interior Cost Breakdown (${concept.tier.label} Tier)', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: navy)),
+        pw.SizedBox(height: 4),
+        pw.TableHelper.fromTextArray(
+          headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8.5),
+          headerDecoration: pw.BoxDecoration(color: navy),
+          cellStyle: const pw.TextStyle(fontSize: 8),
+          headers: const ['#', 'Category', 'Share %', 'Estimated Amount'],
+          data: [
+            for (var i = 0; i < InteriorCostBucket.values.length; i++)
+              [
+                '${i + 1}',
+                InteriorCostBucket.values[i].label,
+                '${(InteriorCostBucket.values[i].defaultShare * 100).toStringAsFixed(1)}%',
+                '$safeCur${((activeBreakdown.bucketAmounts[InteriorCostBucket.values[i]] ?? 0) * fx).toStringAsFixed(0)}',
+              ],
+          ],
+        ),
+        pw.SizedBox(height: 8),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('Material: $safeCur${(activeBreakdown.materialCost * fx).toStringAsFixed(0)} | Labour: $safeCur${(activeBreakdown.labourCost * fx).toStringAsFixed(0)} | Install/Equip: $safeCur${(activeBreakdown.equipmentInstallationCost * fx).toStringAsFixed(0)}', style: const pw.TextStyle(fontSize: 8.2)),
+            pw.Text('Total (incl. waste & tax): $safeCur${(activeBreakdown.totalProjectCost * fx).toStringAsFixed(0)}', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy)),
+          ],
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text('4-Tier Budget Comparison', style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: navy)),
+        pw.SizedBox(height: 4),
+        pw.TableHelper.fromTextArray(
+          headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8.5),
+          headerDecoration: pw.BoxDecoration(color: navy),
+          cellStyle: const pw.TextStyle(fontSize: 8),
+          headers: const ['Tier', 'Scope Summary', 'Estimated Total'],
+          data: allTiers
+              .map(
+                (t) => [
+                  t.tier.label,
+                  t.tier.summary,
+                  '$safeCur${(t.totalProjectCost * fx).toStringAsFixed(0)}',
+                ],
+              )
+              .toList(),
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text('Reference Interior Material List (Sample)', style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: navy)),
+        pw.SizedBox(height: 4),
+        pw.TableHelper.fromTextArray(
+          headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8),
+          headerDecoration: pw.BoxDecoration(color: navy),
+          cellStyle: const pw.TextStyle(fontSize: 7.5),
+          headers: const ['Material', 'Category', 'Grade', 'Unit', 'Rate'],
+          data: materials
+              .take(18)
+              .map(
+                (m) => [
+                  m.name,
+                  m.category.label,
+                  m.grade,
+                  m.unit,
+                  '$safeCur${(m.rateInr * fx).toStringAsFixed(0)}',
+                ],
+              )
+              .toList(),
+        ),
+        pw.SizedBox(height: 10),
+        pw.Text(
+          'Terms & Assumptions: Visualisation and cost outputs are preliminary design concepts only, NOT working construction drawings or guaranteed market quotes. Confirm site dimensions, MEP routing, structural safety, and vendor rates before execution.',
+          style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey700),
+        ),
+      ],
+    ),
+  );
+
+  return doc.save();
 }

@@ -567,6 +567,11 @@ class CustomerProfile {
 class AppSettings {
   const AppSettings({
     this.darkMode = true,
+    this.themePresetName = 'luxuryGold',
+    this.accentName = 'presetDefault',
+    this.fontScaleName = 'normal',
+    this.textAppearanceName = 'standard',
+    this.themeModeSetting = 'dark',
     this.currency = '₹',
     this.includeDeveloperCreditInPdf = true,
     this.defaultGstPercent = 18,
@@ -575,6 +580,12 @@ class AppSettings {
   });
 
   final bool darkMode;
+  final String themePresetName;
+  final String accentName;
+  final String fontScaleName;
+  final String textAppearanceName;
+  /// 'light', 'dark', or 'system'
+  final String themeModeSetting;
   final String currency;
   final bool includeDeveloperCreditInPdf;
   final double defaultGstPercent;
@@ -583,6 +594,11 @@ class AppSettings {
 
   AppSettings copyWith({
     bool? darkMode,
+    String? themePresetName,
+    String? accentName,
+    String? fontScaleName,
+    String? textAppearanceName,
+    String? themeModeSetting,
     String? currency,
     bool? includeDeveloperCreditInPdf,
     double? defaultGstPercent,
@@ -591,6 +607,11 @@ class AppSettings {
   }) =>
       AppSettings(
         darkMode: darkMode ?? this.darkMode,
+        themePresetName: themePresetName ?? this.themePresetName,
+        accentName: accentName ?? this.accentName,
+        fontScaleName: fontScaleName ?? this.fontScaleName,
+        textAppearanceName: textAppearanceName ?? this.textAppearanceName,
+        themeModeSetting: themeModeSetting ?? this.themeModeSetting,
         currency: currency ?? this.currency,
         includeDeveloperCreditInPdf:
             includeDeveloperCreditInPdf ?? this.includeDeveloperCreditInPdf,
@@ -602,6 +623,11 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
         'darkMode': darkMode,
+        'themePresetName': themePresetName,
+        'accentName': accentName,
+        'fontScaleName': fontScaleName,
+        'textAppearanceName': textAppearanceName,
+        'themeModeSetting': themeModeSetting,
         'currency': currency,
         'includeDeveloperCreditInPdf': includeDeveloperCreditInPdf,
         'defaultGstPercent': defaultGstPercent,
@@ -609,16 +635,26 @@ class AppSettings {
         'supportEmail': supportEmail,
       };
 
-  factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
-        darkMode: (json['darkMode'] as bool?) ?? true,
-        currency: (json['currency'] as String?) ?? '₹',
-        includeDeveloperCreditInPdf:
-            (json['includeDeveloperCreditInPdf'] as bool?) ?? true,
-        defaultGstPercent: ((json['defaultGstPercent'] as num?) ?? 18).toDouble(),
-        defaultContingencyPercent:
-            ((json['defaultContingencyPercent'] as num?) ?? 5).toDouble(),
-        supportEmail: (json['supportEmail'] as String?) ?? 'support@estimateai.app',
-      );
+  factory AppSettings.fromJson(Map<String, dynamic> json) {
+    final legacyDark = (json['darkMode'] as bool?) ?? true;
+    return AppSettings(
+      darkMode: legacyDark,
+      themePresetName: (json['themePresetName'] as String?) ??
+          (legacyDark ? 'luxuryGold' : 'premiumLight'),
+      accentName: (json['accentName'] as String?) ?? 'presetDefault',
+      fontScaleName: (json['fontScaleName'] as String?) ?? 'normal',
+      textAppearanceName: (json['textAppearanceName'] as String?) ?? 'standard',
+      themeModeSetting: (json['themeModeSetting'] as String?) ??
+          (legacyDark ? 'dark' : 'light'),
+      currency: (json['currency'] as String?) ?? '₹',
+      includeDeveloperCreditInPdf:
+          (json['includeDeveloperCreditInPdf'] as bool?) ?? true,
+      defaultGstPercent: ((json['defaultGstPercent'] as num?) ?? 18).toDouble(),
+      defaultContingencyPercent:
+          ((json['defaultContingencyPercent'] as num?) ?? 5).toDouble(),
+      supportEmail: (json['supportEmail'] as String?) ?? 'support@estimateai.app',
+    );
+  }
 }
 
 class AppNotificationItem {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/models/estimate_models.dart';
+import '../../domain/models/interior_studio_models.dart';
 import '../../domain/models/material_catalog.dart';
 import '../../domain/models/project_models.dart';
 import '../../ui/core/app_diagnostics.dart';
@@ -14,6 +15,14 @@ class EstimateWorkspaceSnapshot {
     required this.labourRecords,
     required this.profile,
     required this.settings,
+    this.interiorConcepts = const [],
+    this.interiorMaterials = const [],
+    this.favouriteModules = const [
+      'interiorDesign',
+      'boqGenerator',
+      'materialList',
+      'aiEstimation',
+    ],
   });
 
   final List<ProjectRecord> projects;
@@ -23,6 +32,9 @@ class EstimateWorkspaceSnapshot {
   final List<LabourRecord> labourRecords;
   final CustomerProfile profile;
   final AppSettings settings;
+  final List<InteriorConceptRecord> interiorConcepts;
+  final List<InteriorMaterialItem> interiorMaterials;
+  final List<String> favouriteModules;
 }
 
 class LocalStore {
@@ -33,6 +45,16 @@ class LocalStore {
   static const _kLabour = 'ea_v2_labour';
   static const _kProfile = 'ea_v2_profile';
   static const _kSettings = 'ea_v2_settings';
+  static const _kInteriorConcepts = 'ea_v2_interior_concepts';
+  static const _kInteriorMaterials = 'ea_v2_interior_materials';
+  static const _kFavs = 'ea_v2_favs';
+
+  static const defaultFavourites = <String>[
+    'interiorDesign',
+    'boqGenerator',
+    'materialList',
+    'aiEstimation',
+  ];
 
   Future<EstimateWorkspaceSnapshot> load() async {
     try {
@@ -49,8 +71,18 @@ class LocalStore {
       }
 
       final materials = readList(_kMaterials, MaterialItem.fromJson);
+      final intMaterials =
+          readList(_kInteriorMaterials, InteriorMaterialItem.fromJson);
       final rawProfile = prefs.getString(_kProfile);
       final rawSettings = prefs.getString(_kSettings);
+      final rawFavs = prefs.getString(_kFavs);
+      List<String> favs = List<String>.from(defaultFavourites);
+      if (rawFavs != null && rawFavs.isNotEmpty) {
+        final decodedFavs = jsonDecode(rawFavs);
+        if (decodedFavs is List) {
+          favs = decodedFavs.whereType<String>().toList();
+        }
+      }
 
       return EstimateWorkspaceSnapshot(
         projects: readList(_kProjects, ProjectRecord.fromJson),
@@ -69,6 +101,12 @@ class LocalStore {
             : AppSettings.fromJson(
                 jsonDecode(rawSettings) as Map<String, dynamic>,
               ),
+        interiorConcepts:
+            readList(_kInteriorConcepts, InteriorConceptRecord.fromJson),
+        interiorMaterials: intMaterials.isEmpty
+            ? buildDefaultInteriorMaterials()
+            : intMaterials,
+        favouriteModules: favs,
       );
     } catch (e, stack) {
       AppDiagnostics.instance.record(
@@ -85,6 +123,9 @@ class LocalStore {
         labourRecords: const [],
         profile: const CustomerProfile(),
         settings: const AppSettings(),
+        interiorConcepts: const [],
+        interiorMaterials: buildDefaultInteriorMaterials(),
+        favouriteModules: List<String>.from(defaultFavourites),
       );
     }
   }
@@ -114,6 +155,15 @@ class LocalStore {
       );
       await prefs.setString(_kProfile, jsonEncode(snapshot.profile.toJson()));
       await prefs.setString(_kSettings, jsonEncode(snapshot.settings.toJson()));
+      await prefs.setString(
+        _kInteriorConcepts,
+        jsonEncode(snapshot.interiorConcepts.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setString(
+        _kInteriorMaterials,
+        jsonEncode(snapshot.interiorMaterials.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setString(_kFavs, jsonEncode(snapshot.favouriteModules));
       return true;
     } catch (e, stack) {
       AppDiagnostics.instance.record(
@@ -137,6 +187,9 @@ class LocalStore {
         _kLabour,
         _kProfile,
         _kSettings,
+        _kInteriorConcepts,
+        _kInteriorMaterials,
+        _kFavs,
       ]) {
         await prefs.remove(key);
       }

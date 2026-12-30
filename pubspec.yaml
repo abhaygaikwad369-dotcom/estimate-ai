@@ -1,7 +1,7 @@
 name: estimate_ai
 description: "ESTIMATE AI — Precision construction & trade cost estimator with BOQ PDF export and verified auto-update checks."
 publish_to: 'none'
-version: 2.0.0+4
+version: 2.1.0+5
 
 environment:
   sdk: ^3.14.0

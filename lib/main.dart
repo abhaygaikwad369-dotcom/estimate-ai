@@ -93,12 +93,46 @@ class _EstimateAiAppState extends State<EstimateAiApp> {
 
   @override
   Widget build(BuildContext context) {
+    final s = _state.settings;
+    final activePreset = themePresetFromName(s.themePresetName, fallbackDark: s.darkMode);
+    final accent = accentOptionFromName(s.accentName);
+    final fontScale = fontScaleFromName(s.fontScaleName);
+    final textApp = textAppearanceFromName(s.textAppearanceName);
+
+    final lightPreset = activePreset.brightness == Brightness.light
+        ? activePreset
+        : EstimateThemePreset.premiumLight;
+    final darkPreset = activePreset.brightness == Brightness.dark
+        ? activePreset
+        : EstimateThemePreset.luxuryGold;
+
+    final themeMode = switch (s.themeModeSetting) {
+      'light' => ThemeMode.light,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.dark,
+    };
+
     return MaterialApp(
       title: 'Estimate AI',
       debugShowCheckedModeBanner: false,
-      theme: buildEstimateTheme(brightness: Brightness.light),
-      darkTheme: buildEstimateTheme(brightness: Brightness.dark),
-      themeMode: _state.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
+      theme: buildEstimateTheme(
+        preset: lightPreset,
+        accentOverride: accent,
+        textAppearance: textApp,
+      ),
+      darkTheme: buildEstimateTheme(
+        preset: darkPreset,
+        accentOverride: accent,
+        textAppearance: textApp,
+      ),
+      themeMode: themeMode,
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(fontScale.factor)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: DashboardShellView(state: _state),
     );
   }

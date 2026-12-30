@@ -4,12 +4,14 @@ import 'package:estimate_ai/data/services/pdf_generator.dart';
 import 'package:estimate_ai/data/services/update_service.dart';
 import 'package:estimate_ai/domain/models/ai_assistant_engine.dart';
 import 'package:estimate_ai/domain/models/estimate_models.dart';
+import 'package:estimate_ai/domain/models/interior_studio_models.dart';
 import 'package:estimate_ai/domain/models/material_catalog.dart';
 import 'package:estimate_ai/domain/models/project_models.dart';
 import 'package:estimate_ai/domain/models/structure_types_data.dart';
 import 'package:estimate_ai/main.dart';
 import 'package:estimate_ai/ui/core/app_diagnostics.dart';
 import 'package:estimate_ai/ui/core/app_state.dart';
+import 'package:estimate_ai/ui/core/estimate_theme.dart';
 import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -111,7 +113,7 @@ void main() {
     expect(slab.summary, contains('cement'));
   });
 
-  test('All 10 PDF report types generate valid %PDF bytes and CSV helpers emit headers', () async {
+  test('All 11 PDF report types generate valid %PDF bytes and CSV helpers emit headers', () async {
     const item = EstimateLineItem(
       id: '1',
       title: 'Electrical Wiring',
@@ -123,19 +125,39 @@ void main() {
     );
     final summary = computeEstimateSummary(items: const [item]);
     for (final rt in EstimateReportType.values) {
-      final bytes = await buildEstimatePdfBytes(
-        projectName: 'Test Villa',
-        clientName: 'ACME',
-        currencySymbol: 'INR ',
-        items: const [item],
-        summary: summary,
-        contingencyPercent: 5,
-        gstPercent: 18,
-        reportType: rt,
-        includeDeveloperCredit: rt == EstimateReportType.boq,
-        labourRecords: const [LabourRecord(id: 'l1', role: 'Mason', workers: 2, days: 5, dailyRate: 850)],
-        notes: const [ProjectNote(id: 'n1', title: 'Site ok', body: 'Dry weather', category: NoteCategory.siteInspection, dateIso: '2026-12-30')],
-      );
+      final bytes = rt == EstimateReportType.interiorDesignConcept
+          ? await buildInteriorConceptPdfBytes(
+              concept: const InteriorConceptRecord(
+                id: 'IC-T1',
+                name: 'Living Concept',
+                category: InteriorCategory.livingRoom,
+                style: InteriorStyle.modernIndian,
+                length: 16,
+                width: 12,
+                height: 10,
+                unit: LengthUnit.ft,
+                tier: InteriorBudgetTier.standard,
+                createdAtIso: '2026-12-30',
+              ),
+              projectName: 'Test Villa',
+              clientName: 'ACME',
+              currencySymbol: '₹',
+              materials: buildDefaultInteriorMaterials(),
+              includeDeveloperCredit: true,
+            )
+          : await buildEstimatePdfBytes(
+              projectName: 'Test Villa',
+              clientName: 'ACME',
+              currencySymbol: 'INR ',
+              items: const [item],
+              summary: summary,
+              contingencyPercent: 5,
+              gstPercent: 18,
+              reportType: rt,
+              includeDeveloperCredit: rt == EstimateReportType.boq,
+              labourRecords: const [LabourRecord(id: 'l1', role: 'Mason', workers: 2, days: 5, dailyRate: 850)],
+              notes: const [ProjectNote(id: 'n1', title: 'Site ok', body: 'Dry weather', category: NoteCategory.siteInspection, dateIso: '2026-12-30')],
+            );
       expect(ascii.decode(bytes.sublist(0, 4)), '%PDF', reason: 'Bad PDF for ${rt.label}');
     }
     final boqCsv = buildBoqCsv(
@@ -148,6 +170,79 @@ void main() {
     );
     expect(boqCsv, contains('Item No,Description,Module,Trade'));
     expect(buildMaterialsCsv(buildDefaultMaterialCatalog().take(3).toList(), 'INR'), contains('Name,Category,Grade'));
+  });
+
+  test('All 8 themes build cleanly and AppSettings stays backward-compatible with v2.0.0 JSON', () {
+    expect(EstimateThemePreset.values.length, 8);
+    for (final p in EstimateThemePreset.values) {
+      final td = buildEstimateTheme(preset: p);
+      expect(td.brightness, p.brightness);
+    }
+    final legacy = AppSettings.fromJson({'darkMode': false, 'currency': '\$'});
+    expect(legacy.darkMode, isFalse);
+    expect(legacy.themePresetName, 'premiumLight');
+    expect(legacy.themeModeSetting, 'light');
+    expect(legacy.currency, '\$');
+  });
+
+  test('Interior Studio models cover 22 rooms, 16 styles, 48 materials, unit conversion & 16-bucket 4-tier cost', () {
+    expect(InteriorCategory.values.length, 22);
+    expect(InteriorStyle.values.length, 16);
+    for (final s in InteriorStyle.values) {
+      expect(s.paletteHex.length, 4);
+    }
+    final mats = buildDefaultInteriorMaterials();
+    expect(mats.length, 48);
+    for (final c in InteriorMaterialCategory.values) {
+      expect(mats.any((m) => m.category == c), isTrue);
+    }
+
+    // Room calc in feet
+    final ftRes = computeDetailedRoomDimensions(
+      const RoomDimensionInput(length: 16, width: 12, height: 10, unit: LengthUnit.ft),
+    );
+    expect(ftRes.floorAreaSqFt, closeTo(192, 0.01));
+    expect(ftRes.grossWallAreaSqFt, closeTo(560, 0.01));
+    expect(ftRes.skirtingLengthFt, closeTo(53, 0.01)); // 56 - 3ft door
+    expect(ftRes.tileBoxes16SqFt, 14); // 192 * 1.1 = 211.2 / 16 = 13.2 -> 14
+
+    // Room calc in meters matches approx feet conversion
+    final mRes = computeDetailedRoomDimensions(
+      const RoomDimensionInput(length: 4.8768, width: 3.6576, height: 3.048, unit: LengthUnit.m),
+    );
+    expect(mRes.floorAreaSqFt, closeTo(192, 0.5));
+
+    // 16-bucket shares sum to 1.0 and tiers escalate monotonically
+    final shareSum = InteriorCostBucket.values.fold<double>(0, (s, b) => s + b.defaultShare);
+    expect(shareSum, closeTo(1.0, 0.001));
+    expect(InteriorCostBucket.values.length, 16);
+
+    final tiers = InteriorBudgetTier.values
+        .map(
+          (t) => computeInteriorCostBreakdown(
+            category: InteriorCategory.livingRoom,
+            areaSqFt: 192,
+            tier: t,
+          ).totalProjectCost,
+        )
+        .toList();
+    expect(tiers[0] < tiers[1] && tiers[1] < tiers[2] && tiers[2] < tiers[3], isTrue);
+
+    const rec = InteriorConceptRecord(
+      id: 'IC-9',
+      name: 'Master Suite',
+      category: InteriorCategory.masterBedroom,
+      style: InteriorStyle.japandi,
+      length: 14,
+      width: 12,
+      height: 10,
+      unit: LengthUnit.ft,
+      tier: InteriorBudgetTier.premium,
+      createdAtIso: '2026-12-30',
+    );
+    final decoded = InteriorConceptRecord.fromJson(jsonDecode(jsonEncode(rec.toJson())) as Map<String, dynamic>);
+    expect(decoded.style, InteriorStyle.japandi);
+    expect(decoded.tier, InteriorBudgetTier.premium);
   });
 
   test('UpdateService retries transient HTTP 503 and checks /api/health over HTTPS', () async {
@@ -163,8 +258,8 @@ void main() {
           'updateAvailable': true,
           'safeToInstall': true,
           'certificateMatch': true,
-          'latestVersionName': '2.0.1',
-          'latestVersionCode': 5,
+          'latestVersionName': '2.1.1',
+          'latestVersionCode': 6,
           'downloadUrl': 'https://portal.example.com/estimate-ai-release.apk',
           'mirrorDownloadUrl': 'https://github.com/example/app.apk',
         }),
@@ -187,13 +282,13 @@ void main() {
     AppDiagnostics.instance.record(source: 'test_suite', level: AppLogSeverity.error, message: 'Sample error');
     expect(AppDiagnostics.instance.errorCount, 1);
     expect(
-      AppDiagnostics.instance.exportReport(appVersion: '2.0.0', versionCode: 4, packageId: 'com.estimateai.app'),
+      AppDiagnostics.instance.exportReport(appVersion: '2.1.0', versionCode: 5, packageId: 'com.estimateai.app'),
       contains('Sample error'),
     );
     AppDiagnostics.instance.clear();
   });
 
-  testWidgets('EstimateAiApp 2.0 renders 18-module dashboard on mobile viewport and shows developer credit in About', (tester) async {
+  testWidgets('EstimateAiApp 2.1 renders 5-tab nav, live Theme Customiser & AI Interior Studio without overflow', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(() {
@@ -206,14 +301,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Estimate AI'), findsOneWidget);
-    expect(find.text('AI Estimation'), findsWidgets);
-    expect(find.text('My Projects'), findsOneWidget);
-    expect(find.text('Material List'), findsOneWidget);
+    expect(find.text('Quick Actions'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Projects'), findsOneWidget);
+    expect(find.text('AI Studio'), findsOneWidget);
+    expect(find.text('Estimates'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
 
-    // Open AI Estimation via pill
-    await tester.tap(find.text('AI Estimation').first);
+    // Switch to AI Studio tab & walk key workspaces
+    await tester.tap(find.text('AI Studio'));
     await tester.pumpAndSettle();
-    expect(find.text('AI Estimation Assistant (Offline Engine)'), findsOneWidget);
+    expect(find.text('22 Dedicated Interior Design Workspaces'), findsOneWidget);
+
+    await tester.tap(find.text('Living Room'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wall & Ceiling Concept Variation'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Honest Visualisation Notice'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Honest Visualisation Notice'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Cost Est'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cost Est'));
+    await tester.pumpAndSettle();
+    expect(find.text('4-Tier Cost Estimate Comparison'), findsOneWidget);
+
+    // Open Theme Customiser from AppBar & live-apply Architectural theme
+    await tester.tap(find.byTooltip('Theme customisation'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Architectural'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Architectural'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Apply Theme'),
+      -250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Apply Theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply Theme'));
+    await tester.pumpAndSettle();
+    expect(state.settings.themePresetName, 'architectural');
 
     // Navigate to About Estimate AI via Quick Search filtering
     await tester.tap(find.byTooltip('Search modules'));
@@ -224,7 +359,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(estimateDeveloperCredit), findsOneWidget);
 
-    // Scroll check on About page for copyright & version
     await tester.scrollUntilVisible(
       find.text('Main Features'),
       200,

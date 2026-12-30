@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/local_store.dart';
 import '../../data/services/update_service.dart';
 import '../../domain/models/estimate_models.dart';
+import '../../domain/models/interior_studio_models.dart';
 import '../../domain/models/material_catalog.dart';
 import '../../domain/models/project_models.dart';
 
@@ -26,12 +27,16 @@ class EstimateAppState extends ChangeNotifier {
   final List<ProjectNote> notes = [];
   final List<EstimateLineItem> boqItems = [];
   final List<LabourRecord> labourRecords = [];
+  final List<InteriorConceptRecord> interiorConcepts = [];
+  List<InteriorMaterialItem> interiorMaterials = buildDefaultInteriorMaterials();
+  final List<String> favouriteModules =
+      List<String>.from(LocalStore.defaultFavourites);
   final List<AppNotificationItem> notifications = [
     AppNotificationItem(
       id: 'welcome',
       title: 'Welcome to Estimate AI v$currentEstimateVersionName',
       message:
-          'All 18 modules are ready offline. Use Settings to configure currency, GST, and PDF developer credit.',
+          '8 customisable themes & the AI Interior Design Studio are ready offline. Check Settings > Themes to personalise.',
       timestampIso: DateTime.now().toIso8601String().split('T').first,
     ),
   ];
@@ -50,6 +55,17 @@ class EstimateAppState extends ChangeNotifier {
   double get labourTotal =>
       labourRecords.fold<double>(0, (s, l) => s + l.totalCost);
 
+  double get totalEstimatedPortfolioValue {
+    final prjSum =
+        projects.where((p) => !p.archived).fold<double>(0, (s, p) => s + p.estimatedProjectCost);
+    final activeSum = activeBoqSummary.grandTotal + labourTotal;
+    final interiorSum = interiorConcepts.fold<double>(
+      0,
+      (s, c) => s + c.costBreakdown.totalProjectCost,
+    );
+    return prjSum > 0 ? prjSum + interiorSum : activeSum + interiorSum;
+  }
+
   Future<void> initialize() async {
     final snap = await _store.load();
     projects
@@ -65,6 +81,13 @@ class EstimateAppState extends ChangeNotifier {
     labourRecords
       ..clear()
       ..addAll(snap.labourRecords);
+    interiorConcepts
+      ..clear()
+      ..addAll(snap.interiorConcepts);
+    interiorMaterials = snap.interiorMaterials;
+    favouriteModules
+      ..clear()
+      ..addAll(snap.favouriteModules);
     profile = snap.profile;
     settings = snap.settings;
     loaded = true;
@@ -82,6 +105,9 @@ class EstimateAppState extends ChangeNotifier {
         labourRecords: labourRecords,
         profile: profile,
         settings: settings,
+        interiorConcepts: interiorConcepts,
+        interiorMaterials: interiorMaterials,
+        favouriteModules: favouriteModules,
       ),
     );
     final hh = DateTime.now().hour.toString().padLeft(2, '0');
@@ -122,12 +148,44 @@ class EstimateAppState extends ChangeNotifier {
     _autoSave();
   }
 
-  void toggleTheme() =>
-      updateSettings(settings.copyWith(darkMode: !settings.darkMode));
+  void toggleTheme() {
+    final nextDark = !settings.darkMode;
+    updateSettings(
+      settings.copyWith(
+        darkMode: nextDark,
+        themeModeSetting: nextDark ? 'dark' : 'light',
+        themePresetName: nextDark ? 'luxuryGold' : 'premiumLight',
+      ),
+    );
+  }
+
+  void resetThemeDefaults() {
+    updateSettings(
+      settings.copyWith(
+        darkMode: true,
+        themePresetName: 'luxuryGold',
+        accentName: 'presetDefault',
+        fontScaleName: 'normal',
+        textAppearanceName: 'standard',
+        themeModeSetting: 'dark',
+      ),
+    );
+  }
 
   void toggleCurrency() => updateSettings(
         settings.copyWith(currency: settings.currency == '₹' ? '\$' : '₹'),
       );
+
+  // Favourite modules
+  void toggleFavouriteModule(String routeName) {
+    if (favouriteModules.contains(routeName)) {
+      favouriteModules.remove(routeName);
+    } else {
+      favouriteModules.add(routeName);
+    }
+    notifyListeners();
+    _autoSave();
+  }
 
   // Profile
   void updateProfile(CustomerProfile next) {
@@ -208,6 +266,87 @@ class EstimateAppState extends ChangeNotifier {
     upsertProject(rec);
   }
 
+  // Interior Studio Concepts & Materials
+  void upsertInteriorConcept(InteriorConceptRecord record) {
+    final idx = interiorConcepts.indexWhere((c) => c.id == record.id);
+    if (idx >= 0) {
+      interiorConcepts[idx] = record;
+    } else {
+      interiorConcepts.insert(0, record);
+      pushNotification(
+        'Interior Concept Saved',
+        '"${record.name}" (${record.style.label}) saved in AI Studio.',
+      );
+    }
+    notifyListeners();
+    _autoSave();
+  }
+
+  void duplicateInteriorConcept(InteriorConceptRecord record) {
+    final copy = record.copyWith(
+      id: 'IC-${DateTime.now().microsecondsSinceEpoch % 10000000}',
+      name: '${record.name} (Copy)',
+      createdAtIso: DateTime.now().toIso8601String().split('T').first,
+    );
+    interiorConcepts.insert(0, copy);
+    notifyListeners();
+    _autoSave();
+  }
+
+  void deleteInteriorConcept(String id) {
+    interiorConcepts.removeWhere((c) => c.id == id);
+    notifyListeners();
+    _autoSave();
+  }
+
+  void upsertInteriorMaterial(InteriorMaterialItem item) {
+    final idx = interiorMaterials.indexWhere((m) => m.id == item.id);
+    if (idx >= 0) {
+      interiorMaterials[idx] = item;
+    } else {
+      interiorMaterials.insert(0, item);
+    }
+    notifyListeners();
+    _autoSave();
+  }
+
+  void pushInteriorConceptToBoq(InteriorConceptRecord concept) {
+    final dims = concept.dimensions;
+    final cost = concept.costBreakdown;
+    final area = dims.floorAreaSqFt > 0 ? dims.floorAreaSqFt : 1.0;
+    final unitRateInr = (cost.materialCost + cost.labourCost + cost.equipmentInstallationCost) / area;
+    final rate = settings.currency == '₹' ? unitRateInr : unitRateInr / 84.0;
+    final trade = switch (concept.category) {
+      InteriorCategory.livingRoom => TradeCategory.livingRoom,
+      InteriorCategory.masterBedroom ||
+      InteriorCategory.guestBedroom ||
+      InteriorCategory.kidsBedroom =>
+        TradeCategory.bedroom,
+      InteriorCategory.modularKitchen => TradeCategory.modularKitchen,
+      InteriorCategory.bathroom => TradeCategory.bathroom,
+      InteriorCategory.falseCeiling => TradeCategory.falseCeiling,
+      InteriorCategory.wardrobeDesign => TradeCategory.wardrobes,
+      _ => TradeCategory.interior,
+    };
+    boqItems.add(
+      EstimateLineItem(
+        id: 'IBOQ-${DateTime.now().microsecondsSinceEpoch % 10000000}',
+        title: '${concept.name} (${concept.style.label} · ${concept.tier.label})',
+        trade: trade,
+        quantity: double.parse(area.toStringAsFixed(1)),
+        unit: 'sq ft',
+        unitRate: double.parse(rate.toStringAsFixed(2)),
+        wastagePercent: 7,
+      ),
+    );
+    pushNotification(
+      'Added to BOQ',
+      '"${concept.name}" pushed into Active BOQ Generator.',
+    );
+    notifyListeners();
+    _autoSave();
+  }
+
   // BOQ
   void addBoqItem(EstimateLineItem item) {
     boqItems.add(item);
@@ -286,6 +425,11 @@ class EstimateAppState extends ChangeNotifier {
     notes.clear();
     boqItems.clear();
     labourRecords.clear();
+    interiorConcepts.clear();
+    interiorMaterials = buildDefaultInteriorMaterials();
+    favouriteModules
+      ..clear()
+      ..addAll(LocalStore.defaultFavourites);
     profile = const CustomerProfile();
     settings = const AppSettings();
     activeProjectName = 'Residential Villa Phase 1';

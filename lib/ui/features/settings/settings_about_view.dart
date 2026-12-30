@@ -6,6 +6,7 @@ import '../../core/app_state.dart';
 import '../../core/estimate_theme.dart';
 import '../../core/house_logo_mark.dart';
 import '../home/views/more_diagnostics_tab.dart';
+import 'theme_customiser_view.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key, required this.state});
@@ -14,14 +15,40 @@ class SettingsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activePreset = themePresetFromName(
+      state.settings.themePresetName,
+      fallbackDark: state.settings.darkMode,
+    );
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
+          child: ListTile(
+            leading: Icon(Icons.palette_outlined, color: Theme.of(context).colorScheme.primary),
+            title: const Text('Theme Customisation (8 Themes)', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Active: ${activePreset.label} · Mode: ${state.settings.themeModeSetting}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (ctx) => Scaffold(
+                    appBar: AppBar(title: const Text('Theme Customisation')),
+                    body: AnimatedBuilder(
+                      animation: state,
+                      builder: (_, _) => ThemeCustomiserView(state: state),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text('Dark Theme (Navy & Gold)'),
+                title: const Text('Quick Dark / Light Toggle'),
                 subtitle: Text(state.settings.darkMode ? 'Dark mode active' : 'Light mode active'),
                 value: state.settings.darkMode,
                 onChanged: (_) => state.toggleTheme(),
@@ -64,7 +91,6 @@ class SettingsView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        // Reuse verified update checker, health latency check, and startup diagnostics
         SizedBox(
           height: 520,
           child: MoreDiagnosticsTab(
@@ -85,6 +111,7 @@ class AboutEstimateAiView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -96,18 +123,18 @@ class AboutEstimateAiView extends StatelessWidget {
                 const HouseLogoMark(size: 64),
                 const SizedBox(height: 10),
                 const Text('Estimate AI', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
-                const Text('Smart Construction Platform', style: TextStyle(fontSize: 12.5, color: EstimateColors.goldPrimary)),
+                Text('Smart Construction & Interior Platform', style: TextStyle(fontSize: 12.5, color: accent)),
                 const SizedBox(height: 6),
                 const Text('Version $currentEstimateVersionName (Build $currentEstimateVersionCode) · com.estimateai.app', style: TextStyle(fontSize: 11.5, color: Colors.grey)),
                 const Divider(height: 24),
-                const Text(
+                Text(
                   estimateDeveloperCredit,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: EstimateColors.goldLight),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accent),
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Estimate AI is an intelligent construction estimation and project management platform designed to simplify construction calculations, material management, project planning, cost estimation, and interior & exterior estimation.',
+                  'Estimate AI is an intelligent construction estimation, interior design visualisation, and project management platform built for homeowners, civil engineers, architects, contractors, and interior designers.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, height: 1.45),
                 ),
@@ -121,20 +148,18 @@ class AboutEstimateAiView extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Main Features', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 6),
-                const Text(
-                  '• 18 integrated dashboard modules\n'
-                  '• Project Management with full specs, financials, progress & archive\n'
-                  '• 12-category Construction Material List (editable rates, source & date)\n'
-                  '• 15 formula-based Material Calculators with unit conversion\n'
-                  '• 59 Structure Types, Systems, Foundations & Roofs\n'
-                  '• Digital Project Notes notebook with 12 categories & checklists\n'
-                  '• 30-trade Cost Calculator, BOQ Generator & Labour Calculator\n'
-                  '• Interior, Exterior & Drawing/Plan Estimation Prep\n'
-                  '• Offline AI Estimation Assistant\n'
-                  '• 10 structured PDF Reports & Excel CSV export',
+              children: const [
+                Text('Main Features', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                SizedBox(height: 6),
+                Text(
+                  '• 8 Customisable Themes + Accent, Font Scale, Light/Dark/System & Live Preview\n'
+                  '• Complete AI Interior Design Studio: 22 rooms, 16 styles & colour palettes\n'
+                  '• Interactive Before/After Room Concept Visualiser (offline)\n'
+                  '• Unit-converting Room Dimension Calculator (ft/in/m/mm, sq ft/sq m)\n'
+                  '• 48 Editable Interior Materials & 16-Category / 4-Tier Cost Estimator\n'
+                  '• 18 Construction Dashboard Modules, 12-Category Material DB & 15 Calculators\n'
+                  '• 59 Structure Types, Project Notes Notebook & Offline AI Estimation Assistant\n'
+                  '• 11 PDF Report Types (incl. Interior Concept PDF) & Excel CSV Export',
                   style: TextStyle(fontSize: 12.5, height: 1.5),
                 ),
               ],

@@ -5,8 +5,8 @@ import '../../domain/models/estimate_models.dart';
 
 const String defaultEstimatePortalUrl =
     'https://estimate-ai-portal-877129088835.asia-southeast1.run.app';
-const int currentEstimateVersionCode = 4;
-const String currentEstimateVersionName = '2.0.0';
+const int currentEstimateVersionCode = 5;
+const String currentEstimateVersionName = '2.1.0';
 const String defaultSigningCertSha256 =
     '0fc5861247ade486fca43b2f7adcd43f87a8acb819b540b465eea0088d8e5200';
 
