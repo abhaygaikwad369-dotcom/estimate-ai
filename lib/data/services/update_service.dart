@@ -4,8 +4,10 @@ import '../../domain/models/estimate_models.dart';
 
 const String defaultEstimatePortalUrl =
     'https://estimate-ai-portal-877129088835.asia-southeast1.run.app';
-const int currentEstimateVersionCode = 1;
-const String currentEstimateVersionName = '1.0.0';
+const int currentEstimateVersionCode = 2;
+const String currentEstimateVersionName = '1.0.1';
+const String defaultSigningCertSha256 =
+    '0fc5861247ade486fca43b2f7adcd43f87a8acb819b540b465eea0088d8e5200';
 
 class UpdateService {
   UpdateService({http.Client? client}) : _client = client ?? http.Client();
@@ -15,8 +17,13 @@ class UpdateService {
   Future<UpdateCheckResult> checkForUpdates({
     String portalBaseUrl = defaultEstimatePortalUrl,
     int currentVersionCode = currentEstimateVersionCode,
-    String? signingCertSha256,
+    String? signingCertSha256 = defaultSigningCertSha256,
   }) async {
+    final baseUri = Uri.parse(portalBaseUrl);
+    if (baseUri.scheme != 'https') {
+      throw ArgumentError('Update portal URL must use HTTPS.');
+    }
+
     final uri = Uri.parse('$portalBaseUrl/api/update-check').replace(
       queryParameters: {
         'currentVersionCode': '$currentVersionCode',

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner navy badge ring kept well inside the 66dp adaptive safe zone -->
+    <path
+        android:fillColor="#0B1B3A"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1.5"
+        android:strokeAlpha="0.55"
+        android:pathData="M34,26 H74 Q82,26 82,34 V74 Q82,82 74,82 H34 Q26,82 26,74 V34 Q26,26 34,26 Z" />
+    <!-- House-shaped ESTIMATE AI outline -->
+    <path
+        android:pathData="M54,34 L73,50 L73,72 L35,72 L35,50 Z"
+        android:strokeColor="#E8C75A"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <!-- Rising estimation bars inside house -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M43,59 H48 Q49,59 49,60 V68 H42 V60 Q42,59 43,59 Z" />
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M51.5,54 H56.5 Q57.5,54 57.5,55 V68 H50.5 V55 Q50.5,54 51.5,54 Z" />
+    <path
+        android:fillColor="#F6DC8A"
+        android:pathData="M60,49 H65 Q66,49 66,50 V68 H59 V50 Q59,49 60,49 Z" />
+</vector>

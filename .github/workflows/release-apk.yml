@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -48,18 +48,58 @@ jobs:
         run: |
           flutter build apk --release
           flutter build appbundle --release
-      - name: Verify Signature & Generate SHA-256 Checksums
+      - name: Verify Manifest, DEX MainActivity, 16KB Align & Signature
         id: meta
         run: |
+          set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
-          VERSION="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)"
+          RAW_VERSION="$(grep '^version:' pubspec.yaml | awk '{print $2}')"
+          VERSION="${RAW_VERSION%%+*}"
+          VERSION_CODE="${RAW_VERSION##*+}"
           OUT_APK="estimate-ai-v${VERSION}-release.apk"
           OUT_AAB="estimate-ai-v${VERSION}-release.aab"
           cp "$APK" "$OUT_APK"
           cp "$AAB" "$OUT_AAB"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
+          AAPT2="$BUILD_TOOLS/aapt2"
+          DEXDUMP="$BUILD_TOOLS/dexdump"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+
+          echo "=== aapt2 badging gate ==="
+          "$AAPT2" dump badging "$OUT_APK" > badging.txt
+          grep -F "package: name='com.estimateai.app'" badging.txt
+          grep -F "versionCode='${VERSION_CODE}'" badging.txt
+          grep -F "versionName='${VERSION}'" badging.txt
+          grep -F "sdkVersion:'24'" badging.txt
+          grep -F "targetSdkVersion:'36'" badging.txt
+          grep -F "launchable-activity: name='com.estimateai.app.MainActivity'" badging.txt
+
+          echo "=== DEX MainActivity existence gate ==="
+          rm -rf "$RUNNER_TEMP/dex_check"
+          mkdir -p "$RUNNER_TEMP/dex_check"
+          unzip -q -o "$OUT_APK" 'classes*.dex' -d "$RUNNER_TEMP/dex_check"
+          FOUND_MAIN=0
+          for dex in "$RUNNER_TEMP"/dex_check/classes*.dex; do
+            if "$DEXDUMP" -f "$dex" | grep -q "Class descriptor  : 'Lcom/estimateai/app/MainActivity;'"; then
+              FOUND_MAIN=1
+              echo "FOUND Lcom/estimateai/app/MainActivity; in $(basename "$dex")"
+            fi
+          done
+          if [ "$FOUND_MAIN" -ne 1 ]; then
+            echo "FATAL: com.estimateai.app.MainActivity is MISSING from DEX bytecode!" >&2
+            exit 1
+          fi
+
+          echo "=== 16 KB page alignment gate ==="
+          "$ZIPALIGN" -c -P 16 4 "$OUT_APK"
+
+          echo "=== apksigner verification gate ==="
           "$APKSIGNER" verify --verbose --print-certs "$OUT_APK" | tee signing-report.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signing-report.txt
+
           sha256sum "$OUT_APK" "$OUT_AAB" | tee SHA256SUMS.txt
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "apk=$OUT_APK" >> "$GITHUB_OUTPUT"
