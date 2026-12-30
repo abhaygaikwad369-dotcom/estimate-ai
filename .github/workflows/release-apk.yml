@@ -70,10 +70,11 @@ jobs:
 
           echo "=== aapt2 badging gate ==="
           "$AAPT2" dump badging "$OUT_APK" > badging.txt
+          cat badging.txt
           grep -F "package: name='com.estimateai.app'" badging.txt
           grep -F "versionCode='${VERSION_CODE}'" badging.txt
           grep -F "versionName='${VERSION}'" badging.txt
-          grep -F "sdkVersion:'24'" badging.txt
+          grep -F "minSdkVersion:'24'" badging.txt
           grep -F "targetSdkVersion:'36'" badging.txt
           grep -F "launchable-activity: name='com.estimateai.app.MainActivity'" badging.txt
 
